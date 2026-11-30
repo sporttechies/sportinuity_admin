@@ -180,9 +180,11 @@ export type Player = {
 // ---- http ------------------------------------------------------------------
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  details?: unknown;
+  constructor(message: string, status: number, details?: unknown) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -229,7 +231,7 @@ async function request<T = any>(
     // Expired or revoked session (not a wrong password on the login form).
     if (response.status === 401 && token && !path.includes("/login"))
       signOut();
-    throw new ApiError(data.message || "Request failed", response.status);
+    throw new ApiError(data.message || "Request failed", response.status, data.details);
   }
   return data as T;
 }
@@ -1137,4 +1139,206 @@ export const bookingsApi = {
     }
     return response.blob();
   },
+};
+
+// ---- Events marketplace ---------------------------------------------------------
+export type EventStatus = "draft" | "pending_review" | "published" | "cancelled" | "archived";
+export type EventCategory = "match" | "tournament" | "league" | "camp" | "clinic" | "festival" | "conference" | "other";
+export type EventService = "accommodation" | "transport" | "meals" | "guides" | "insurance" | "merchandise";
+
+export type TicketType = {
+  id: string;
+  name: string;
+  description: string | null;
+  priceCents: number;
+  capacity: number | null;
+  maxPerOrder: number;
+  salesStart: string | null;
+  salesEnd: string | null;
+  active: boolean;
+  sold: number;
+};
+
+export type LinkedTrip = {
+  id: string;
+  slug: string;
+  title: string;
+  status: TripStatus;
+  startDate: string;
+  endDate: string;
+  priceCents: number;
+  currency: string;
+};
+
+export type EventItem = {
+  id: string;
+  slug: string;
+  title: string;
+  category: EventCategory;
+  sport: string | null;
+  venue: string | null;
+  city: string;
+  country: string | null;
+  startDate: string;
+  endDate: string;
+  startTime: string | null;
+  summary: string | null;
+  description: string | null;
+  coverImageUrl: string | null;
+  websiteUrl: string | null;
+  organiserName: string | null;
+  organiserEmail: string | null;
+  currency: string;
+  services: EventService[];
+  featured: boolean;
+  status: EventStatus;
+  reviewNote: string | null;
+  publishedAt: string | null;
+  submittedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  ticketTypeCount: number;
+  fromPriceCents: number | null;
+  ticketsSold: number;
+  tickets?: TicketType[];
+  trips?: LinkedTrip[];
+};
+
+export type EventInput = {
+  title: string;
+  category: EventCategory;
+  sport: string | null;
+  venue: string | null;
+  city: string;
+  country: string | null;
+  startDate: string;
+  endDate: string;
+  startTime: string | null;
+  summary: string | null;
+  description: string | null;
+  coverImageUrl: string | null;
+  websiteUrl: string | null;
+  organiserName: string | null;
+  organiserEmail: string | null;
+  currency: string;
+  services: EventService[];
+  featured: boolean;
+};
+
+export type TicketInput = {
+  name: string;
+  description: string | null;
+  priceCents: number;
+  capacity: string | number | null;
+  maxPerOrder: number;
+  salesStart: string | null;
+  salesEnd: string | null;
+  active: boolean;
+};
+
+export const eventsApi = {
+  list: (params: { status?: string; category?: string; q?: string } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v && qs.set(k, v));
+    return request<{ data: EventItem[]; counts: Partial<Record<EventStatus, number>> }>(`/api/events${qs.toString() ? `?${qs}` : ""}`);
+  },
+  get: async (id: string) => (await request<{ data: EventItem }>(`/api/events/${id}`)).data,
+  create: async (body: EventInput) => (await request<{ data: EventItem }>("/api/events", { method: "POST", body: json(body) })).data,
+  update: async (id: string, body: Partial<EventInput>) =>
+    (await request<{ data: EventItem }>(`/api/events/${id}`, { method: "PATCH", body: json(body) })).data,
+  setStatus: async (id: string, status: "draft" | "published" | "cancelled" | "archived", note?: string) =>
+    (await request<{ data: EventItem }>(`/api/events/${id}/status`, { method: "POST", body: json({ status, note: note || null }) })).data,
+  duplicate: async (id: string) => (await request<{ data: EventItem }>(`/api/events/${id}/duplicate`, { method: "POST" })).data,
+  remove: async (id: string) => {
+    await request(`/api/events/${id}`, { method: "DELETE" });
+  },
+  addTicket: async (id: string, body: TicketInput) =>
+    (await request<{ data: EventItem }>(`/api/events/${id}/tickets`, { method: "POST", body: json(body) })).data,
+  updateTicket: async (ticketId: string, body: Partial<TicketInput>) =>
+    (await request<{ data: EventItem }>(`/api/events/tickets/${ticketId}`, { method: "PATCH", body: json(body) })).data,
+  removeTicket: async (ticketId: string) =>
+    (await request<{ data: EventItem }>(`/api/events/tickets/${ticketId}`, { method: "DELETE" })).data,
+  setTrips: async (id: string, packageIds: string[]) =>
+    (await request<{ data: EventItem }>(`/api/events/${id}/trips`, { method: "PUT", body: json({ packageIds }) })).data,
+};
+
+// ---- Events marketplace: ticket orders ------------------------------------------------
+export type OrderStatus = "pending" | "confirmed" | "cancelled";
+
+export type OrderItem = { id: string; ticketTypeId: string; name: string; unitPriceCents: number; quantity: number };
+export type OrderTicket = { id: string; code: string; displayCode: string; ticketName: string; checkedInAt: string | null };
+
+export type EventOrder = {
+  id: string;
+  reference: string;
+  status: OrderStatus;
+  eventId: string;
+  event: { title: string; slug: string; venue: string | null; city: string; startDate: string; endDate: string; startTime: string | null };
+  contactName: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  organisation: string | null;
+  currency: string;
+  totalCents: number;
+  ticketCount: number;
+  notes: string | null;
+  managerNotes: string | null;
+  cancelReason: string | null;
+  invoice: BookingInvoice | null;
+  createdAt: string;
+  updatedAt: string;
+  items?: OrderItem[];
+  tickets?: OrderTicket[];
+  events?: { id: string; action: string; note: string | null; actorName: string | null; createdAt: string }[];
+};
+
+export type OrderInput = {
+  contactName: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  organisation: string | null;
+  notes: string | null;
+  items: { ticketTypeId: string; quantity: number }[];
+};
+
+export type CheckInResult = { ticketName: string; orderReference: string; holderName: string; eventTitle: string; checkedInAt: string };
+
+async function pdfBlob(path: string, fallback: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  } catch {
+    throw new ApiError("Can't reach the server. Check your connection and try again.", 0);
+  }
+  if (!response.ok) {
+    if (response.status === 401) signOut();
+    const data = await response.json().catch(() => ({}));
+    throw new ApiError(data.message || fallback, response.status);
+  }
+  return response.blob();
+}
+
+export const ordersApi = {
+  list: (params: { status?: string; eventId?: string; q?: string; limit?: number; offset?: number } = {}) => {
+    const q = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== "" && q.set(k, String(v)));
+    return request<{ data: EventOrder[]; total: number; counts: Partial<Record<OrderStatus, number>> }>(
+      `/api/events/orders${q.toString() ? `?${q}` : ""}`,
+    );
+  },
+  get: async (id: string) => (await request<{ data: EventOrder }>(`/api/events/orders/${id}`)).data,
+  create: async (eventId: string, body: OrderInput) =>
+    (await request<{ data: EventOrder }>(`/api/events/${eventId}/orders`, { method: "POST", body: json(body) })).data,
+  update: async (id: string, body: Partial<Omit<OrderInput, "items">> & { managerNotes?: string | null }) =>
+    (await request<{ data: EventOrder }>(`/api/events/orders/${id}`, { method: "PATCH", body: json(body) })).data,
+  setStatus: async (id: string, status: "confirmed" | "cancelled", reason?: string) =>
+    (await request<{ data: EventOrder }>(`/api/events/orders/${id}/status`, { method: "POST", body: json({ status, reason: reason || null }) })).data,
+  issueInvoice: async (id: string, dueDate?: string) =>
+    (await request<{ data: EventOrder }>(`/api/events/orders/${id}/invoice`, { method: "POST", body: json({ dueDate: dueDate || null }) })).data,
+  markPaid: async (id: string, paid: boolean) =>
+    (await request<{ data: EventOrder }>(`/api/events/orders/${id}/${paid ? "paid" : "unpaid"}`, { method: "POST" })).data,
+  invoicePdf: (id: string) => pdfBlob(`/api/events/orders/${id}/invoice.pdf`, "Could not load the invoice PDF"),
+  ticketsPdf: (id: string) => pdfBlob(`/api/events/orders/${id}/tickets.pdf`, "Could not load the tickets"),
+  checkIn: async (code: string, eventId?: string) =>
+    (await request<{ data: CheckInResult }>("/api/events/tickets/check-in", { method: "POST", body: json({ code, eventId: eventId || null }) })).data,
 };

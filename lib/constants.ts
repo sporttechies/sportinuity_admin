@@ -181,3 +181,26 @@ export const BOOKING_STATUS_STYLES = {
   cancelled: "bg-slate-100 text-slate-500",
 } as const;
 export const CUSTOMER_TYPE_LABELS = { fan: "Fan", group: "Group", organiser: "Organiser" } as const;
+
+// ---- Events marketplace ---------------------------------------------------------
+export const EVENT_STATUS_LABELS = { draft: "Draft", pending_review: "Needs review", published: "Published", cancelled: "Cancelled", archived: "Archived" } as const;
+export const EVENT_STATUS_STYLES = {
+  draft: "bg-slate-100 text-slate-600",
+  pending_review: "bg-[#fff4dc] text-[#a36a00]",
+  published: "bg-[#eaf5ee] text-[#1c673e]",
+  cancelled: "bg-red-50 text-red-600",
+  archived: "bg-slate-100 text-slate-400",
+} as const;
+export const EVENT_CATEGORY_LABELS = {
+  match: "Match", tournament: "Tournament", league: "League", camp: "Camp", clinic: "Clinic", festival: "Festival", conference: "Conference", other: "Other",
+} as const;
+export const EVENT_SERVICE_LABELS = {
+  accommodation: "Accommodation", transport: "Transport", meals: "Meals", guides: "Guides", insurance: "Insurance", merchandise: "Merchandise",
+} as const;
+
+export const ORDER_STATUS_LABELS = { pending: "Awaiting payment", confirmed: "Confirmed", cancelled: "Cancelled" } as const;
+export const ORDER_STATUS_STYLES = {
+  pending: "bg-[#fff4dc] text-[#a36a00]",
+  confirmed: "bg-[#eaf5ee] text-[#1c673e]",
+  cancelled: "bg-slate-100 text-slate-500",
+} as const;
