@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { managerApi, type TeamSummary } from "@/lib/api";
 import { countryName, formatDate } from "@/lib/constants";
 import { ErrorNote } from "@/components/modal";
 import { TeamAvatar } from "@/components/team-avatar";
+import { AddTeamModal } from "@/components/add-team-modal";
 
 export default function TeamsPage() {
   const [teams, setTeams] = useState<TeamSummary[]>([]);
@@ -14,6 +15,7 @@ export default function TeamsPage() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(search.trim()), 350);
@@ -35,16 +37,22 @@ export default function TeamsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Search teams"
-          placeholder="Search by team, admin or email"
-          className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-[#007cc2] focus:ring-4 focus:ring-[#007cc2]/15"
-        />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full max-w-md">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search teams"
+            placeholder="Search by team, admin or email"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-[#007cc2] focus:ring-4 focus:ring-[#007cc2]/15"
+          />
+        </div>
+        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-[#007cc2] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#006ba8]">
+          <Plus className="size-4" /> Add team
+        </button>
       </div>
+      {adding && <AddTeamModal onClose={() => setAdding(false)} />}
 
       <ErrorNote message={error} />
 
@@ -104,7 +112,7 @@ export default function TeamsPage() {
         </div>
         {!loading && teams.length === 0 && (
           <p className="py-12 text-center text-sm text-slate-500">
-            {q ? "No teams match your search." : "No teams have signed up yet."}
+            {q ? "No teams match your search." : "No teams yet. Teams can sign up themselves, or use Add team."}
           </p>
         )}
         {loading && <p className="py-6 text-center text-sm text-slate-500" aria-busy="true">Loading…</p>}

@@ -159,6 +159,22 @@ export type TeamDetail = {
   rosterReviewedAt: string | null;
 };
 
+export type NewTeamInput = {
+  teamName: string;
+  sport: string;
+  country: string;
+  city: string;
+  adminName: string;
+  adminEmail: string;
+  access: "invite" | "password";
+  password?: string;
+  editionId: string;
+  ageCategory: string;
+  coachName: string;
+  coachEmail: string;
+  coachPhone: string;
+};
+
 export type Edition = {
   id: string;
   name: string;
@@ -319,6 +335,10 @@ export const managerApi = {
     (await request<{ data: TeamSummary[] }>(`/api/manager/teams${qs({ q })}`)).data,
   team: async (id: string) =>
     (await request<{ data: TeamDetail }>(`/api/manager/teams/${id}`)).data,
+  teamOptions: async () =>
+    (await request<{ data: { sports: string[]; ageCategories: string[] } }>("/api/manager/teams/options")).data,
+  createTeam: async (body: NewTeamInput) =>
+    (await request<{ data: TeamDetail }>("/api/manager/teams", { method: "POST", body: json(body) })).data,
   updateTeam: async (
     id: string,
     patch: {
