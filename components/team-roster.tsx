@@ -2,11 +2,12 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useState } from "react";
-import { Check, MessageSquareWarning } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Check, MessageSquareWarning, Pencil, Plus, Trash2 } from "lucide-react";
 import { rosterApi, type Player, type RosterStatus, type TeamDetail } from "@/lib/api";
 import { formatDateTime } from "@/lib/constants";
 import { ErrorNote, Modal } from "@/components/modal";
+import { resizeDocument, resizeImage } from "@/lib/image";
 
 const STATUS_STYLES: Record<RosterStatus, { label: string; cls: string }> = {
   draft: { label: "Not submitted", cls: "bg-slate-100 text-slate-600" },
@@ -28,24 +29,24 @@ export function TeamRoster({ team }: { team: TeamDetail }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const [editing, setEditing] = useState<Player | "new" | null>(null);
+  const [notice, setNotice] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const r = await rosterApi.players(team.id);
+      setPlayers(r.players);
+      setLimit(r.limit);
+      setStatus(r.status);
+      setReviewNote(r.reviewNote);
+      setSubmittedAt(r.submittedAt);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load the squad.");
+    }
+  }, [team.id]);
   useEffect(() => {
-    if (!team.isTeamSport) return;
-    let cancelled = false;
-    rosterApi
-      .players(team.id)
-      .then((r) => {
-        if (cancelled) return;
-        setPlayers(r.players);
-        setLimit(r.limit);
-        setStatus(r.status);
-        setReviewNote(r.reviewNote);
-        setSubmittedAt(r.submittedAt);
-      })
-      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : "Could not load the squad."));
-    return () => {
-      cancelled = true;
-    };
-  }, [team.id, team.isTeamSport]);
+    if (team.isTeamSport) load();
+  }, [team.isTeamSport, load]);
 
   if (!team.isTeamSport) return null;
 
@@ -77,6 +78,36 @@ export function TeamRoster({ team }: { team: TeamDetail }) {
     }
   }
 
+  async function remove(p: Player) {
+    if (!confirm(`Remove ${p.fullName} from the squad?`)) return;
+    setError("");
+    setNotice("");
+    try {
+      await rosterApi.removePlayer(team.id, p.id);
+      setNotice(`${p.fullName} was removed.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove the player.");
+    }
+  }
+
+  async function approveNow() {
+    if (!confirm("Approve this squad now? The team is emailed that it's approved.")) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await rosterApi.approve(team.id);
+      setNotice("Squad approved.");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not approve the squad.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const atLimit = limit !== null && (players?.length ?? 0) >= limit;
   const badge = STATUS_STYLES[status];
   const details: [string, string | null][] = [
     ["Edition", team.edition],
@@ -117,6 +148,23 @@ export function TeamRoster({ team }: { team: TeamDetail }) {
       )}
 
       <ErrorNote message={error} />
+      {notice && <p role="status" className="mt-4 rounded-xl border border-green-200 bg-green-50 px-3.5 py-3 text-sm font-medium text-green-800">{notice}</p>}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => { setNotice(""); setEditing("new"); }}
+          disabled={atLimit || players === null}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#007cc2] px-3 py-2 text-sm font-semibold text-white hover:bg-[#006ba8] disabled:opacity-60"
+        >
+          <Plus className="size-4" /> Add player
+        </button>
+        {atLimit && <span className="text-xs text-slate-500">The squad is full ({limit} players).</span>}
+        {status !== "approved" && status !== "submitted" && (players?.length ?? 0) > 0 && (
+          <button onClick={approveNow} disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl border border-[#1c673e] px-3 py-2 text-sm font-semibold text-[#1c673e] hover:bg-[#eaf5ee] disabled:opacity-60">
+            <Check className="size-4" /> Mark squad approved
+          </button>
+        )}
+      </div>
 
       {status === "submitted" && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#fff9ec] p-4">
@@ -173,10 +221,23 @@ export function TeamRoster({ team }: { team: TeamDetail }) {
                 ) : (
                   <p className="mt-1 text-xs text-slate-400">No document uploaded</p>
                 )}
+                <div className="mt-2 flex gap-3">
+                  <button onClick={() => { setNotice(""); setEditing(p); }} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-[#007cc2]"><Pencil className="size-3.5" /> Edit</button>
+                  <button onClick={() => remove(p)} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-red-600"><Trash2 className="size-3.5" /> Remove</button>
+                </div>
               </div>
             </li>
           ))}
         </ul>
+      )}
+
+      {editing && (
+        <PlayerModal
+          teamId={team.id}
+          player={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={async (msg) => { setEditing(null); setNotice(msg); await load(); }}
+        />
       )}
 
       {asking && (
@@ -209,5 +270,92 @@ export function TeamRoster({ team }: { team: TeamDetail }) {
         </Modal>
       )}
     </section>
+  );
+}
+
+const field =
+  "mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-normal outline-none focus:border-[#007cc2] focus:ring-2 focus:ring-[#007cc2]/20";
+
+function PlayerModal({ teamId, player, onClose, onSaved }: { teamId: string; player: Player | null; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
+  const [name, setName] = useState(player?.fullName ?? "");
+  const [dob, setDob] = useState(player?.dateOfBirth ?? "");
+  const [jersey, setJersey] = useState(player?.jerseyNumber ?? "");
+  const [position, setPosition] = useState(player?.position ?? "");
+  const [photo, setPhoto] = useState<string | undefined>();
+  const [document, setDocument] = useState<string | undefined>();
+  const [docName, setDocName] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function pick(kind: "photo" | "document", file?: File) {
+    if (!file) return;
+    setError("");
+    try {
+      if (kind === "photo") setPhoto(await resizeImage(file));
+      else {
+        setDocument(await resizeDocument(file));
+        setDocName(file.name);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not read that file.");
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const body = { fullName: name.trim(), dateOfBirth: dob || null, jerseyNumber: jersey.trim() || null, position: position.trim() || null, ...(photo ? { photo } : {}), ...(document ? { document } : {}) };
+    try {
+      if (player) await rosterApi.updatePlayer(teamId, player.id, body);
+      else await rosterApi.addPlayer(teamId, body);
+      await onSaved(player ? `${body.fullName} was updated.` : `${body.fullName} was added.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the player.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={player ? `Edit ${player.fullName}` : "Add a player"} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <label className="block text-sm font-semibold">Full name
+          <input className={field} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} />
+        </label>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="block text-sm font-semibold">Date of birth
+            <input className={field} type="date" value={dob} onChange={(e) => setDob(e.target.value)} max={new Date().toISOString().slice(0, 10)} />
+          </label>
+          <label className="block text-sm font-semibold">Jersey number
+            <input className={field} value={jersey} onChange={(e) => setJersey(e.target.value)} maxLength={3} />
+          </label>
+        </div>
+        <label className="block text-sm font-semibold">Position
+          <input className={field} value={position} onChange={(e) => setPosition(e.target.value)} maxLength={40} />
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="text-sm font-semibold">
+            Photo {player?.photoUrl && !photo && <span className="font-normal text-slate-500">(one is saved)</span>}
+            <div className="mt-1.5 flex items-center gap-3">
+              {(photo || player?.photoUrl) && <img src={photo || player?.photoUrl || ""} alt="" className="size-14 rounded-lg object-cover" />}
+              <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Player photo" onChange={(e) => pick("photo", e.target.files?.[0])} className="min-w-0 text-xs font-normal file:mr-2 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
+            </div>
+          </div>
+          <div className="text-sm font-semibold">
+            Birth certificate / passport {player?.hasDocument && !document && <span className="font-normal text-slate-500">(one is saved)</span>}
+            <div className="mt-1.5">
+              <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Birth certificate or passport" onChange={(e) => pick("document", e.target.files?.[0])} className="min-w-0 text-xs font-normal file:mr-2 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
+              {docName && <p className="mt-1 text-xs font-normal text-slate-500">Ready to upload: {docName}</p>}
+            </div>
+          </div>
+        </div>
+        <p className="text-xs text-slate-500">A photo can be added later. Documents are private and only visible to this team and to managers.</p>
+        <ErrorNote message={error} />
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+          <button disabled={busy} className="rounded-xl bg-[#007cc2] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#006ba8] disabled:opacity-60">{busy ? "Saving…" : player ? "Save changes" : "Add player"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

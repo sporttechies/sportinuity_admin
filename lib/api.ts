@@ -193,6 +193,15 @@ export type Player = {
   hasDocument: boolean;
 };
 
+export type PlayerInput = {
+  fullName: string;
+  dateOfBirth: string | null;
+  jerseyNumber: string | null;
+  position: string | null;
+  photo?: string;
+  document?: string;
+};
+
 // ---- http ------------------------------------------------------------------
 export class ApiError extends Error {
   status: number;
@@ -401,6 +410,17 @@ export const rosterApi = {
     (await request<{ data: { status: RosterStatus; reviewNote: string | null; reviewedAt: string | null } }>(
       `/api/manager/teams/${teamId}/roster/review`,
       { method: "POST", body: json(body) },
+    )).data,
+  addPlayer: async (teamId: string, body: PlayerInput) =>
+    (await request<{ data: Player }>(`/api/manager/teams/${teamId}/players`, { method: "POST", body: json(body) })).data,
+  updatePlayer: async (teamId: string, playerId: string, body: Partial<PlayerInput>) =>
+    (await request<{ data: Player }>(`/api/manager/teams/${teamId}/players/${playerId}`, { method: "PATCH", body: json(body) })).data,
+  removePlayer: (teamId: string, playerId: string) =>
+    request<void>(`/api/manager/teams/${teamId}/players/${playerId}`, { method: "DELETE" }),
+  approve: async (teamId: string, note?: string | null) =>
+    (await request<{ data: { status: RosterStatus; reviewNote: string | null; reviewedAt: string | null } }>(
+      `/api/manager/teams/${teamId}/roster/approve`,
+      { method: "POST", body: json({ note: note ?? null }) },
     )).data,
   /** Private documents need the token, so they're fetched and opened from a blob. */
   async openDocument(teamId: string, playerId: string) {
