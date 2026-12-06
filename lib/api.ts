@@ -1342,3 +1342,109 @@ export const ordersApi = {
   checkIn: async (code: string, eventId?: string) =>
     (await request<{ data: CheckInResult }>("/api/events/tickets/check-in", { method: "POST", body: json({ code, eventId: eventId || null }) })).data,
 };
+
+// ---- custom trip requests --------------------------------------------------
+export type CustomRequestStatus = "new" | "quoted" | "accepted" | "declined" | "closed";
+
+export type CustomQuoteItem = {
+  id?: string;
+  day: number;
+  kind: ItineraryKind;
+  title: string;
+  details: string | null;
+  startTime: string | null;
+};
+
+export type CustomRequestRow = {
+  id: string;
+  reference: string;
+  status: CustomRequestStatus;
+  customerType: CustomerType;
+  contactName: string;
+  organisation: string | null;
+  destination: string;
+  travellers: number;
+  startDate: string | null;
+  flexibleDates: boolean;
+  pricePerTravellerCents: number | null;
+  currency: string;
+  createdAt: string;
+};
+
+export type CustomRequest = {
+  id: string;
+  reference: string;
+  status: CustomRequestStatus;
+  customerType: CustomerType;
+  contactName: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  organisation: string | null;
+  destination: string;
+  startDate: string | null;
+  endDate: string | null;
+  flexibleDates: boolean;
+  travellers: number;
+  budgetCents: number | null;
+  currency: string;
+  purpose: string | null;
+  wishes: string | null;
+  closeReason: string | null;
+  declineReason: string | null;
+  createdAt: string;
+  acceptedAt: string | null;
+  bookingReference: string | null;
+  managerNotes: string | null;
+  packageId: string | null;
+  bookingId: string | null;
+  quote: {
+    title: string | null;
+    summary: string | null;
+    pricePerTravellerCents: number | null;
+    singleSupplementCents: number;
+    startDate: string | null;
+    endDate: string | null;
+    validUntil: string | null;
+    inclusions: string[];
+    exclusions: string | null;
+    version: number;
+    sentAt: string | null;
+    totalCents: number | null;
+    expired: boolean;
+    items: CustomQuoteItem[];
+  } | null;
+  events: { id: string; action: string; note: string | null; actorName: string | null; createdAt: string }[];
+};
+
+export type CustomQuoteInput = {
+  title: string;
+  summary: string | null;
+  pricePerTraveller: number;
+  singleSupplement: number;
+  currency: string;
+  startDate: string;
+  endDate: string;
+  validUntil: string;
+  inclusions: string[];
+  exclusions: string | null;
+  items: { day: number; kind: ItineraryKind; title: string; details: string | null; startTime: string | null }[];
+};
+
+export const customApi = {
+  list: (params: { status?: string; q?: string } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v && qs.set(k, v));
+    return request<{ data: CustomRequestRow[]; counts: Partial<Record<CustomRequestStatus, number>> }>(
+      `/api/travel/custom-requests${qs.toString() ? `?${qs}` : ""}`,
+    );
+  },
+  get: async (id: string) => (await request<{ data: CustomRequest }>(`/api/travel/custom-requests/${id}`)).data,
+  saveNotes: async (id: string, managerNotes: string | null) =>
+    (await request<{ data: CustomRequest }>(`/api/travel/custom-requests/${id}`, { method: "PATCH", body: json({ managerNotes }) })).data,
+  saveQuote: async (id: string, body: CustomQuoteInput) =>
+    (await request<{ data: CustomRequest }>(`/api/travel/custom-requests/${id}/quote`, { method: "PUT", body: json(body) })).data,
+  send: async (id: string) =>
+    (await request<{ data: CustomRequest }>(`/api/travel/custom-requests/${id}/send`, { method: "POST" })).data,
+  close: async (id: string, reason: string, notify: boolean) =>
+    (await request<{ data: CustomRequest }>(`/api/travel/custom-requests/${id}/close`, { method: "POST", body: json({ reason: reason || null, notify }) })).data,
+};

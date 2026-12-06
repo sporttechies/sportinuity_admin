@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export function TravelTabs({ active }: { active: "trips" | "bookings" }) {
+export function TravelTabs({ active }: { active: "trips" | "bookings" | "custom" }) {
   const tab = (key: string, href: string, label: string) => (
     <Link
       href={href}
@@ -10,5 +10,5 @@ export function TravelTabs({ active }: { active: "trips" | "bookings" }) {
       {label}
     </Link>
   );
-  return <div className="flex gap-2">{tab("trips", "/travel", "Trips")}{tab("bookings", "/travel/bookings", "Bookings")}</div>;
+  return <div className="flex gap-2">{tab("trips", "/travel", "Trips")}{tab("bookings", "/travel/bookings", "Bookings")}{tab("custom", "/travel/custom", "Custom requests")}</div>;
 }
